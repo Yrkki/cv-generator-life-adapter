@@ -39,7 +39,7 @@ jobs:
 
       # Execute Codacy Analysis CLI and generate a SARIF output with the security issues identified during the analysis
       - name: Run Codacy Analysis CLI
-        uses: codacy/codacy-analysis-cli-action@d840f886c4bd4edc059706d09c6a1586111c540b
+        uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08 # v4.4.7
         with:
           # Check https://github.com/codacy/codacy-analysis-cli#project-token to get your project token from your Codacy repository
           # You can also omit the token and run the tools that support default configurations
@@ -53,9 +53,24 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
+      # Inject Tool Names into the SARIF Automation Details
+      - name: Post-process SARIF to set unique categories per run
+        run: |
+          node -e '
+            const fs = require("fs");
+            const sarif = JSON.parse(fs.readFileSync("results.sarif", "utf8"));
+            sarif.runs.forEach((run, index) => {
+              const toolName = (run.tool?.driver?.name || "tool").replace(/[^a-zA-Z0-0_-]/g, "-");
+              run.automationDetails = run.automationDetails || {};
+              // Appending the index ensures complete uniqueness even if toolName repeats
+              run.automationDetails.id = `codacy-${toolName}-${index + 1}`.toLowerCase();
+            });
+            fs.writeFileSync("results-fixed.sarif", JSON.stringify(sarif, null, 2));
+          '
+
       # Upload the SARIF file generated in the previous step
       - name: Upload SARIF results file
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: results.sarif
+          sarif_file: results-fixed.sarif
           category: codacy
